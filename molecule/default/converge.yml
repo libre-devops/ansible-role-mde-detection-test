@@ -1,0 +1,29 @@
+---
+# An onboarded device that reports to the expected organisation: the role downloads the package,
+# checks it against its checksum, runs the script and removes what it downloaded.
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    __molecule_out: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}"
+  pre_tasks:
+    - name: Read the package's checksum
+      ansible.builtin.stat:
+        path: /opt/mde-detection-test/package.zip
+        checksum_algorithm: sha256
+      register: __molecule_package
+  roles:
+    - role: libre_devops.mde_detection_test
+      vars:
+        # Both in upper case, to prove the comparisons ignore case.
+        mde_detection_test_expected_org_id: 1A2B3C4D-1111-2222-3333-444455556666
+        mde_detection_test_linux_package_url: file:///opt/mde-detection-test/package.zip
+        mde_detection_test_linux_package_sha256: "{{ __molecule_package.stat.checksum | upper }}"
+  post_tasks:
+    - name: Keep the result for verify
+      ansible.builtin.copy:
+        dest: "{{ __molecule_out }}/result-{{ inventory_hostname }}.json"
+        content: "{{ mde_detection_test_result | to_nice_json }}\n"
+        mode: "0644"
+      delegate_to: localhost
+      become: false

@@ -1,0 +1,9 @@
+---
+# Raise the test alert on every host in the inventory. Set the organisation id in group_vars, so
+# the test runs only on devices onboarded to your tenant:
+#
+#   mde_detection_test_expected_org_id: 00000000-0000-0000-0000-000000000000
+- name: Microsoft Defender for Endpoint detection test
+  hosts: all
+  roles:
+    - role: libre_devops.mde_detection_test

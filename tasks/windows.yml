@@ -1,0 +1,103 @@
+---
+- name: Read the device's Defender for Endpoint state
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $key = 'HKLM:\SOFTWARE\Microsoft\Windows Advanced Threat Protection\Status'
+      $status = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
+      $names = if ($status) { $status.PSObject.Properties.Name } else { @() }
+      $sense = Get-Service -Name Sense -ErrorAction SilentlyContinue
+      $principal = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
+      $Ansible.Changed = $false
+      $Ansible.Result = @{
+          computer_name    = $env:COMPUTERNAME
+          onboarding_state = if ($names -contains 'OnboardingState') { [int] $status.OnboardingState } else { 0 }
+          org_id           = if ($names -contains 'OrgId') { [string] $status.OrgId } else { '' }
+          sense            = if ($sense) { [string] $sense.Status } else { 'absent' }
+          elevated         = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+      }
+  register: __mde_detection_test_state
+  changed_when: false
+
+- name: Keep the state
+  ansible.builtin.set_fact:
+    __mde_detection_test_device: "{{ __mde_detection_test_state.result }}"
+    __mde_detection_test_onboarded: >-
+      {{ __mde_detection_test_state.result.onboarding_state == 1
+         and __mde_detection_test_state.result.sense == 'Running' }}
+
+- name: Stop when the device is not onboarded
+  ansible.builtin.assert:
+    that:
+      - __mde_detection_test_onboarded | bool
+    fail_msg: >-
+      {{ __mde_detection_test_device.computer_name }} is not onboarded to Microsoft Defender for
+      Endpoint (onboarding state {{ __mde_detection_test_device.onboarding_state }}, Sense service
+      {{ __mde_detection_test_device.sense }}). Onboard it first, or set
+      mde_detection_test_require_onboarded to false to skip it.
+    quiet: true
+  when: mde_detection_test_require_onboarded | bool
+
+- name: Stop when the device reports to another organisation
+  ansible.builtin.assert:
+    that:
+      - __mde_detection_test_device.org_id | lower == mde_detection_test_expected_org_id | lower
+    fail_msg: >-
+      {{ __mde_detection_test_device.computer_name }} is onboarded to a different organisation than
+      mde_detection_test_expected_org_id. Nothing was run.
+    quiet: true
+  when:
+    - __mde_detection_test_onboarded | bool
+    - mde_detection_test_expected_org_id | length > 0
+
+- name: Stop when the connection is not elevated
+  ansible.builtin.assert:
+    that:
+      - __mde_detection_test_device.elevated | bool
+    fail_msg: >-
+      The connection to {{ __mde_detection_test_device.computer_name }} does not have administrator
+      rights. Microsoft's test runs from a Command Prompt opened as an administrator.
+    quiet: true
+  when: __mde_detection_test_onboarded | bool
+
+# Microsoft's page runs the command from a Command Prompt opened as an administrator, so the role
+# starts it under cmd.exe. Windows starts the process itself (Win32_Process), which keeps it alive
+# when the connection closes. The command leaves PowerShell open, so the role stops it afterwards.
+- name: Run Microsoft's detection test command
+  ansible.windows.win_powershell:
+    parameters:
+      Command: "{{ mde_detection_test_windows_command }}"
+      Linger: "{{ mde_detection_test_windows_linger | int }}"
+    script: |
+      param([string] $Command, [int] $Linger)
+      $ErrorActionPreference = 'Stop'
+      $started = (Get-Date).ToUniversalTime()
+      $created = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "cmd.exe /c $Command" }
+      if ($created.ReturnValue -ne 0) {
+          throw "Windows could not start the command (Win32_Process.Create returned $($created.ReturnValue))."
+      }
+      Start-Sleep -Seconds $Linger
+      $children = @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $($created.ProcessId)" | ForEach-Object { $_.ProcessId })
+      foreach ($id in ($children + @($created.ProcessId))) {
+          Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+      }
+      $Ansible.Result = @{
+          started_utc = $started.ToString('yyyy-MM-ddTHH:mm:ssZ')
+          stopped     = $children.Count + 1
+      }
+  register: __mde_detection_test_run
+  when: __mde_detection_test_onboarded | bool
+
+- name: Record the result
+  ansible.builtin.set_fact:
+    mde_detection_test_result:
+      device: "{{ __mde_detection_test_device.computer_name }}"
+      platform: windows
+      onboarded: "{{ __mde_detection_test_onboarded | bool }}"
+      ran: "{{ __mde_detection_test_onboarded | bool }}"
+      started_utc: "{{ __mde_detection_test_run.result.started_utc | default('') }}"
+      test: Microsoft's detection test command (Run a detection test)
+      expect: >-
+        {{ 'Microsoft says a new alert appears in the Microsoft Defender portal for this device in about 10 minutes.'
+           if (__mde_detection_test_onboarded | bool)
+           else 'Nothing. The device is not onboarded, so the test was skipped.' }}

@@ -1,0 +1,12 @@
+---
+# Install the role straight from GitHub, pinned to a release tag:
+#   ansible-galaxy install -r requirements.yml
+roles:
+  - name: libre_devops.mde_detection_test
+    src: https://github.com/libre-devops/ansible-role-mde-detection-test.git
+    scm: git
+    version: 0.1.0
+
+# For Windows devices.
+collections:
+  - name: ansible.windows

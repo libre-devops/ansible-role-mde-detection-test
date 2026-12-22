@@ -1,0 +1,33 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    __verify_out: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}"
+    __verify_result: "{{ lookup('ansible.builtin.file', __verify_out ~ '/result-' ~ inventory_hostname ~ '.json') | from_json }}"
+  tasks:
+    - name: Read what the stand-in script recorded
+      ansible.builtin.slurp:
+        path: /var/tmp/mde-detection-test-ran
+      register: __verify_marker
+
+    - name: Look for a working directory left behind
+      ansible.builtin.find:
+        paths: [/tmp, /var/tmp]
+        patterns: "mde-detection-test.*"
+        file_type: directory
+      register: __verify_left
+
+    - name: Check the script ran under bash as root, the result says so, and nothing was left behind
+      ansible.builtin.assert:
+        that:
+          - __verify_result.ran | bool
+          - __verify_result.onboarded | bool
+          - __verify_result.platform == 'linux'
+          - __verify_result.started_utc is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$')
+          - "'user=root' in (__verify_marker.content | b64decode)"
+          - "'shell=bash' in (__verify_marker.content | b64decode)"
+          - __verify_left.matched == 0
+        fail_msg: "{{ ({'result': __verify_result, 'marker': __verify_marker.content | b64decode, 'left': __verify_left.files | map(attribute='path') | list}) | to_json }}"
+        quiet: true

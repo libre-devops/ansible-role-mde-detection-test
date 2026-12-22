@@ -1,0 +1,34 @@
+---
+galaxy_info:
+  namespace: libre_devops
+  role_name: mde_detection_test
+  author: Craig Thacker
+  company: Libre DevOps
+  description: >-
+    Raise Microsoft's harmless detection test alert on a Windows or Linux device that is onboarded
+    to Microsoft Defender for Endpoint, to test a security operations pipeline end to end
+  license: MIT
+  min_ansible_version: "2.16"
+  issue_tracker_url: https://github.com/libre-devops/ansible-role-mde-detection-test/issues
+  platforms:
+    - name: Windows
+      versions:
+        - all
+    - name: EL
+      versions:
+        - "9"
+    - name: Debian
+      versions:
+        - bookworm
+    - name: Ubuntu
+      versions:
+        - noble
+  galaxy_tags:
+    - defender
+    - mdatp
+    - security
+    - testing
+    - edr
+    - windows
+
+dependencies: []

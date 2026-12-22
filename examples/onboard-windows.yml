@@ -1,0 +1,74 @@
+---
+# Onboard Windows devices with your tenant's onboarding script, then check they report as
+# onboarded. Download the "Group Policy" package from the Microsoft Defender portal (Settings,
+# Endpoints, Onboarding) and unzip it: the script is WindowsDefenderATPOnboardingScript.cmd. Unlike
+# the local script, it does not wait for a key press.
+#
+# The script holds your tenant's onboarding secret. Keep it out of version control.
+#
+#   ansible-playbook -i inventory.ini examples/onboard-windows.yml \
+#     -e mde_onboarding_script=/secure/WindowsDefenderATPOnboardingScript.cmd
+#
+# Run examples/playbook.yml afterwards to raise the test alert.
+- name: Onboard Windows devices to Microsoft Defender for Endpoint
+  hosts: all
+  vars:
+    mde_onboarding_script: ""
+    mde_onboarding_remote_path: C:\Windows\Temp\mde-onboarding.cmd
+    mde_onboarding_state_script: |
+      $key = 'HKLM:\SOFTWARE\Microsoft\Windows Advanced Threat Protection\Status'
+      $status = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
+      $state = if ($status -and ($status.PSObject.Properties.Name -contains 'OnboardingState')) { [int] $status.OnboardingState } else { 0 }
+      $sense = Get-Service -Name Sense -ErrorAction SilentlyContinue
+      $Ansible.Changed = $false
+      $Ansible.Result = @{ onboarded = ($state -eq 1 -and $sense -and $sense.Status -eq 'Running'); computer_name = $env:COMPUTERNAME }
+  tasks:
+    - name: Stop without the onboarding script
+      ansible.builtin.assert:
+        that:
+          - mde_onboarding_script | length > 0
+        fail_msg: Give the path of your tenant's onboarding script with -e mde_onboarding_script=...
+        quiet: true
+
+    - name: Read the onboarding state
+      ansible.windows.win_powershell:
+        script: "{{ mde_onboarding_state_script }}"
+      register: mde_onboarding_before
+      changed_when: false
+
+    - name: Onboard the device
+      when: not (mde_onboarding_before.result.onboarded | bool)
+      block:
+        - name: Copy the onboarding script to the device
+          ansible.windows.win_copy:
+            src: "{{ mde_onboarding_script }}"
+            dest: "{{ mde_onboarding_remote_path }}"
+          no_log: true
+
+        - name: Run the onboarding script
+          ansible.windows.win_command:
+            cmd: cmd.exe /c "{{ mde_onboarding_remote_path }}"
+          register: mde_onboarding_run
+          changed_when: true
+          no_log: true
+
+        - name: Wait for the device to report that it is onboarded
+          ansible.windows.win_powershell:
+            script: "{{ mde_onboarding_state_script }}"
+          register: mde_onboarding_after
+          changed_when: false
+          until: mde_onboarding_after.result.onboarded | bool
+          retries: 30
+          delay: 10
+      always:
+        - name: Remove the onboarding script from the device
+          ansible.windows.win_file:
+            path: "{{ mde_onboarding_remote_path }}"
+            state: absent
+
+    - name: Say what happened
+      ansible.builtin.debug:
+        msg: >-
+          {{ mde_onboarding_before.result.computer_name }}
+          {{ 'was already onboarded.' if (mde_onboarding_before.result.onboarded | bool)
+             else 'is onboarded. Microsoft says it appears in the device inventory within several minutes.' }}

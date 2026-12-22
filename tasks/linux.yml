@@ -1,0 +1,134 @@
+---
+- name: Read the device's Defender for Endpoint state
+  ansible.builtin.command:
+    argv: [mdatp, health, --field, "{{ item }}"]
+  register: __mde_detection_test_health
+  changed_when: false
+  failed_when: false
+  loop: [org_id, licensed]
+
+# mdatp prints the value on its last line. On a device with no licence a "No license found" line
+# comes first. The organisation id is in double quotes. The line break is a variable because
+# Ansible leaves a backslash escape inside a Jinja string as two characters.
+- name: Keep the state
+  ansible.builtin.set_fact:
+    __mde_detection_test_device:
+      computer_name: "{{ ansible_facts['hostname'] | default(inventory_hostname) }}"
+      answered: "{{ __mde_detection_test_answered }}"
+      org_id: "{{ __mde_detection_test_values[0] }}"
+      licensed: "{{ __mde_detection_test_values[1] }}"
+    __mde_detection_test_onboarded: >-
+      {{ __mde_detection_test_answered and __mde_detection_test_values[0] | length > 0
+         and __mde_detection_test_values[1] == 'true' }}
+  vars:
+    __mde_detection_test_line_break: "\n"
+    __mde_detection_test_answered: "{{ __mde_detection_test_health.results | map(attribute='rc', default=1) | max == 0 }}"
+    __mde_detection_test_values: >-
+      {{ __mde_detection_test_health.results | map(attribute='stdout', default='') | map('trim')
+         | map('split', __mde_detection_test_line_break) | map('last') | map('trim')
+         | map('replace', '"', '') | list }}
+
+- name: Stop when the device is not onboarded
+  ansible.builtin.assert:
+    that:
+      - __mde_detection_test_onboarded | bool
+    fail_msg: >-
+      {{ __mde_detection_test_device.computer_name }} is not onboarded to Microsoft Defender for
+      Endpoint ({{ __mde_detection_test_reason }}). Onboard it first, or set
+      mde_detection_test_require_onboarded to false to skip it.
+    quiet: true
+  vars:
+    __mde_detection_test_reason: >-
+      {{ ('mdatp reports licensed "' ~ __mde_detection_test_device.licensed ~ '" and '
+          ~ ('an organisation' if __mde_detection_test_device.org_id | length > 0 else 'no organisation'))
+         if (__mde_detection_test_device.answered | bool)
+         else 'the mdatp command did not answer, so the agent may not be installed' }}
+  when: mde_detection_test_require_onboarded | bool
+
+- name: Stop when the device reports to another organisation
+  ansible.builtin.assert:
+    that:
+      - __mde_detection_test_device.org_id | lower == mde_detection_test_expected_org_id | lower
+    fail_msg: >-
+      {{ __mde_detection_test_device.computer_name }} is onboarded to a different organisation than
+      mde_detection_test_expected_org_id. Nothing was run.
+    quiet: true
+  when:
+    - __mde_detection_test_onboarded | bool
+    - mde_detection_test_expected_org_id | length > 0
+
+- name: Run Microsoft's EDR detection test
+  when: __mde_detection_test_onboarded | bool
+  block:
+    - name: Make a working directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: mde-detection-test.
+      register: __mde_detection_test_dir
+
+    - name: Download Microsoft's EDR detection test package
+      ansible.builtin.get_url:
+        url: "{{ mde_detection_test_linux_package_url }}"
+        dest: "{{ __mde_detection_test_dir.path }}/package.zip"
+        mode: "0600"
+        checksum: >-
+          {{ ('sha256:' ~ (mde_detection_test_linux_package_sha256 | lower))
+             if mde_detection_test_linux_package_sha256 | length > 0 else omit }}
+
+    # Python's own zipfile, so the device does not need unzip.
+    - name: Extract the package
+      ansible.builtin.command:
+        argv:
+          - "{{ (ansible_facts['python'] | default({}))['executable'] | default('python3') }}"
+          - -m
+          - zipfile
+          - -e
+          - "{{ __mde_detection_test_dir.path }}/package.zip"
+          - "{{ __mde_detection_test_dir.path }}"
+      changed_when: true
+
+    - name: Find the script
+      ansible.builtin.find:
+        paths: "{{ __mde_detection_test_dir.path }}"
+        patterns: "{{ mde_detection_test_linux_script }}"
+        recurse: true
+      register: __mde_detection_test_found
+
+    - name: Stop when the package does not hold the script
+      ansible.builtin.assert:
+        that:
+          - __mde_detection_test_found.files | length == 1
+        fail_msg: "The package did not contain {{ mde_detection_test_linux_script }}."
+        quiet: true
+
+    - name: Note the time
+      ansible.builtin.set_fact:
+        __mde_detection_test_started: "{{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ') }}"
+
+    # Microsoft's script has no interpreter line of its own, so it is started with bash.
+    - name: Run the script
+      ansible.builtin.command:
+        argv: [/bin/bash, "{{ __mde_detection_test_found.files[0].path }}"]
+        chdir: "{{ __mde_detection_test_found.files[0].path | dirname }}"
+      changed_when: true
+      timeout: "{{ mde_detection_test_linux_timeout | int }}"
+  always:
+    - name: Remove the working directory
+      ansible.builtin.file:
+        path: "{{ __mde_detection_test_dir.path }}"
+        state: absent
+      when: __mde_detection_test_dir.path is defined
+
+- name: Record the result
+  ansible.builtin.set_fact:
+    mde_detection_test_result:
+      device: "{{ __mde_detection_test_device.computer_name }}"
+      platform: linux
+      onboarded: "{{ __mde_detection_test_onboarded | bool }}"
+      ran: "{{ __mde_detection_test_onboarded | bool }}"
+      started_utc: "{{ __mde_detection_test_started | default('') }}"
+      test: Microsoft's EDR detection test script (mde_linux_edr_diy.sh)
+      expect: >-
+        {{ 'Microsoft says a detection is raised in the Microsoft Defender portal after a few minutes.'
+           if (__mde_detection_test_onboarded | bool)
+           else 'Nothing. The device is not onboarded, so the test was skipped.' }}

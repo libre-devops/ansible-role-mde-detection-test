@@ -1,0 +1,36 @@
+---
+# One case: set what the device reports, run the role, and record whether it stopped and why.
+- name: Remove the mdatp command for the case {{ __molecule_case.name }}
+  ansible.builtin.file:
+    path: /usr/bin/mdatp
+    state: absent
+  when: not (__molecule_case.agent | default(true))
+
+- name: Set what the device reports for the case {{ __molecule_case.name }}
+  ansible.builtin.copy:
+    dest: /etc/mdatp-stub.json
+    content: "{{ __molecule_case.state | to_json }}\n"
+    mode: "0644"
+
+- name: Run the case {{ __molecule_case.name }}
+  block:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: libre_devops.mde_detection_test
+      vars:
+        mde_detection_test_require_onboarded: "{{ __molecule_case.require_onboarded | default(true) }}"
+        mde_detection_test_expected_org_id: "{{ __molecule_case.expected_org_id | default('') }}"
+        mde_detection_test_linux_package_url: file:///opt/mde-detection-test/package.zip
+        mde_detection_test_linux_package_sha256: "{{ __molecule_case.sha256 | default('') }}"
+
+    - name: Record that the role finished
+      ansible.builtin.set_fact:
+        __molecule_outcomes: >-
+          {{ __molecule_outcomes | default({}) | combine({__molecule_case.name:
+             {'stopped': false, 'ran': mde_detection_test_result.ran | bool, 'message': ''}}) }}
+  rescue:
+    - name: Record why the role stopped
+      ansible.builtin.set_fact:
+        __molecule_outcomes: >-
+          {{ __molecule_outcomes | default({}) | combine({__molecule_case.name:
+             {'stopped': true, 'ran': false, 'message': ansible_failed_result.msg | default('') | string}}) }}

@@ -1,0 +1,54 @@
+---
+argument_specs:
+  main:
+    short_description: Raise Microsoft's detection test alert on a device onboarded to Defender for Endpoint
+    description:
+      - Checks that the device is onboarded to Microsoft Defender for Endpoint, and to the expected
+        organisation when one is given, then runs Microsoft's documented detection test on it.
+      - On Windows that is the command from Microsoft's "Run a detection test" page. On Linux it is
+        Microsoft's EDR detection test script.
+      - The result is left in mde_detection_test_result.
+    author:
+      - Craig Thacker
+    options:
+      mde_detection_test_platform:
+        description: The device's platform. auto decides from the gathered facts.
+        type: str
+        choices: [auto, windows, linux]
+        default: auto
+      mde_detection_test_require_onboarded:
+        description: Stop with an error when the device is not onboarded. false skips the test.
+        type: bool
+        default: true
+      mde_detection_test_expected_org_id:
+        description:
+          - The organisation id the device must report to. Empty skips the check.
+        type: str
+        default: ""
+      mde_detection_test_windows_command:
+        description:
+          - The Windows detection test command, run from cmd.exe as Microsoft's page describes.
+          - The default is the command from Microsoft's Run a detection test page.
+        type: str
+      mde_detection_test_windows_linger:
+        description: Seconds before the role stops the PowerShell process the command leaves open.
+        type: int
+        default: 20
+      mde_detection_test_linux_package_url:
+        description: Where Microsoft's Linux EDR detection test package is downloaded from.
+        type: str
+        default: https://aka.ms/MDE-Linux-EDR-DIY
+      mde_detection_test_linux_script:
+        description: The script inside the package.
+        type: str
+        default: mde_linux_edr_diy.sh
+      mde_detection_test_linux_package_sha256:
+        description:
+          - The SHA-256 the downloaded package must have. The default is the package the release
+            was reviewed against. An empty string accepts whatever the address serves.
+        type: str
+        default: dfddb5a5d8a49dc710b0564b75fcc08f2af0f01450a256d03f95ac5f8b210f73
+      mde_detection_test_linux_timeout:
+        description: Seconds the Linux script may run.
+        type: int
+        default: 300

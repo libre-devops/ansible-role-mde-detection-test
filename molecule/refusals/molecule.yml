@@ -1,0 +1,15 @@
+---
+# No idempotence step: the role runs a test every time, which is a change every time.
+scenario:
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - verify
+    - destroy
+provisioner:
+  name: ansible
+  playbooks:
+    prepare: ../resources/prepare.yml

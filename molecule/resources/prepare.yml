@@ -1,0 +1,42 @@
+---
+# Put the stand-in mdatp command on the instance, answering as a device onboarded to a made-up
+# organisation, and build a package that holds the stand-in for Microsoft's script.
+- name: Prepare
+  hosts: all
+  become: true
+  tasks:
+    - name: Put the stand-in mdatp command in place
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/mdatp-stub.py"
+        dest: /usr/bin/mdatp
+        mode: "0755"
+
+    - name: Make the stand-in answer as an onboarded, licensed device
+      ansible.builtin.copy:
+        dest: /etc/mdatp-stub.json
+        content: "{{ {'org_id': '1a2b3c4d-1111-2222-3333-444455556666', 'licensed': true} | to_json }}\n"
+        mode: "0644"
+
+    - name: Make the package's build directory
+      ansible.builtin.file:
+        path: /opt/mde-detection-test/build
+        state: directory
+        mode: "0755"
+
+    - name: Put the stand-in for Microsoft's script in it
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/edr-test-stub.sh"
+        dest: /opt/mde-detection-test/build/mde_linux_edr_diy.sh
+        mode: "0644"
+
+    - name: Build the package
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_facts['python']['executable'] }}"
+          - -m
+          - zipfile
+          - -c
+          - /opt/mde-detection-test/package.zip
+          - mde_linux_edr_diy.sh
+        chdir: /opt/mde-detection-test/build
+        creates: /opt/mde-detection-test/package.zip

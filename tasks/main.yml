@@ -1,0 +1,18 @@
+---
+# One harmless test alert on one onboarded device. The checks come first, so nothing runs on a
+# device that is not onboarded, or that reports to a different organisation than the one expected.
+
+- name: Decide the platform
+  ansible.builtin.include_tasks: assert.yml
+
+- name: Raise the test alert on Windows
+  ansible.builtin.include_tasks: windows.yml
+  when: __mde_detection_test_platform == 'windows'
+
+- name: Raise the test alert on Linux
+  ansible.builtin.include_tasks: linux.yml
+  when: __mde_detection_test_platform == 'linux'
+
+- name: Say what was done
+  ansible.builtin.debug:
+    msg: "{{ mde_detection_test_result }}"

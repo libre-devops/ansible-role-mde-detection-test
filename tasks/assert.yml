@@ -1,0 +1,16 @@
+---
+- name: Decide the platform
+  ansible.builtin.set_fact:
+    __mde_detection_test_platform: >-
+      {{ mde_detection_test_platform if mde_detection_test_platform != 'auto'
+         else ('windows' if (ansible_facts['os_family'] | default('')) == 'Windows'
+         else ('linux' if (ansible_facts['system'] | default('')) == 'Linux' else 'unknown')) }}
+
+- name: Stop when the platform is not one the role supports
+  ansible.builtin.assert:
+    that:
+      - __mde_detection_test_platform in ['windows', 'linux']
+    fail_msg: >-
+      The role could not tell whether {{ inventory_hostname }} is Windows or Linux. Gather facts, or
+      set mde_detection_test_platform to windows or linux.
+    quiet: true

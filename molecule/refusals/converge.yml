@@ -1,0 +1,50 @@
+---
+# Every way the role must refuse or skip. In none of them may the script run.
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    __molecule_out: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}"
+    __molecule_org: 1a2b3c4d-1111-2222-3333-444455556666
+    __molecule_cases:
+      # Not onboarded: stop by default, skip when asked to.
+      - name: not_onboarded_required
+        state: { org_id: "", licensed: false }
+      - name: not_onboarded_skipped
+        state: { org_id: "", licensed: false }
+        require_onboarded: false
+      # An organisation but no licence: mdatp prints its "No license found" line before the value.
+      - name: unlicensed
+        state: { org_id: "{{ __molecule_org }}", licensed: false }
+      # Onboarded, to an organisation other than the one expected.
+      - name: other_organisation
+        state: { org_id: 99999999-8888-7777-6666-555555555555, licensed: true }
+        expected_org_id: "{{ __molecule_org }}"
+      # Onboarded to the right organisation, but the package is not the one that was reviewed.
+      - name: wrong_checksum
+        state: { org_id: "{{ __molecule_org }}", licensed: true }
+        expected_org_id: "{{ __molecule_org }}"
+        sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+      # No agent at all. These come last: the mdatp command is not put back.
+      - name: no_agent_required
+        agent: false
+        state: {}
+      - name: no_agent_skipped
+        agent: false
+        state: {}
+        require_onboarded: false
+  tasks:
+    - name: Run each case
+      ansible.builtin.include_tasks: tasks/case.yml
+      loop: "{{ __molecule_cases }}"
+      loop_control:
+        loop_var: __molecule_case
+        label: "{{ __molecule_case.name }}"
+
+    - name: Keep the outcomes for verify
+      ansible.builtin.copy:
+        dest: "{{ __molecule_out }}/outcomes-{{ inventory_hostname }}.json"
+        content: "{{ __molecule_outcomes | to_nice_json }}\n"
+        mode: "0644"
+      delegate_to: localhost
+      become: false

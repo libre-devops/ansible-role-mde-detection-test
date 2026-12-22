@@ -1,0 +1,20 @@
+# Python and tooling
+.venv/
+__pycache__/
+.cache/
+.ansible/
+*.retry
+
+# Editors
+.idea/
+.vscode/
+
+# Never commit private keys, inventories, vault passwords or a tenant's onboarding package.
+id_*
+*.pem
+*.key
+inventory.ini
+/inventory.yml
+.vault_pass*
+WindowsDefenderATP*
+mdatp_onboard.json

@@ -1,0 +1,30 @@
+---
+# Shared by every scenario under molecule/. The containers test the Linux path. A device cannot be
+# onboarded to Defender for Endpoint in a container, so the mdatp command is a stand-in
+# (molecule/resources/mdatp-stub.py) that answers as an onboarded or a not-onboarded device, and
+# Microsoft's test package is a stand-in that only records that it ran. Windows has no container
+# test. Pick a platform with: just test default rhel9 (the mdt- prefix keeps these containers apart
+# from other roles' tests)
+driver:
+  name: podman
+
+platforms:
+  - name: mdt-rhel9
+    image: registry.access.redhat.com/ubi9/ubi:latest
+    dockerfile: ../../.config/molecule/Containerfile.j2
+  - name: mdt-debian12
+    image: docker.io/library/debian:12
+    dockerfile: ../../.config/molecule/Containerfile.j2
+  - name: mdt-ubuntu2404
+    image: docker.io/library/ubuntu:24.04
+    dockerfile: ../../.config/molecule/Containerfile.j2
+
+provisioner:
+  name: ansible
+  config_options:
+    defaults:
+      callback_result_format: yaml
+      interpreter_python: auto_silent
+
+verifier:
+  name: ansible

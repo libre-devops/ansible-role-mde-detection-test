@@ -1,0 +1,34 @@
+---
+# windows, linux, or auto to decide from the gathered facts.
+mde_detection_test_platform: auto
+
+# true stops with an error when the device is not onboarded. false skips the test and says so.
+mde_detection_test_require_onboarded: true
+
+# The organisation id the device must report to. The test runs only on a device onboarded to this
+# organisation, so an inventory mistake cannot raise an alert in another tenant. Empty skips the
+# check.
+mde_detection_test_expected_org_id: ""
+
+# Windows: the command from Microsoft's "Run a detection test" page, as the page gives it. It
+# downloads nothing: the address is the device itself, and nothing listens there. The lines below
+# fold into one line, joined by single spaces.
+mde_detection_test_windows_command: >-
+  powershell.exe -NoExit -ExecutionPolicy Bypass -WindowStyle Hidden
+  $ErrorActionPreference = 'silentlycontinue';(New-Object System.Net.WebClient).DownloadFile('http://127.0.0.1/1.exe',
+  'C:\\test-MDATP-test\\invoice.exe');Start-Process 'C:\\test-MDATP-test\\invoice.exe'
+
+# Windows: the command asks PowerShell to stay open (-NoExit). The role stops it after this many
+# seconds.
+mde_detection_test_windows_linger: 20
+
+# Linux: Microsoft's EDR detection test package, and the script inside it.
+mde_detection_test_linux_package_url: https://aka.ms/MDE-Linux-EDR-DIY
+mde_detection_test_linux_script: mde_linux_edr_diy.sh
+# The SHA-256 of the package this release was reviewed against: the one Microsoft served on
+# 22 December 2026, whose script is dated 30 July 2024. The role refuses any other file. When
+# Microsoft changes the package, review the new script and set its checksum here. An empty string
+# accepts whatever the address serves.
+mde_detection_test_linux_package_sha256: dfddb5a5d8a49dc710b0564b75fcc08f2af0f01450a256d03f95ac5f8b210f73
+# How long the script may run, in seconds.
+mde_detection_test_linux_timeout: 300

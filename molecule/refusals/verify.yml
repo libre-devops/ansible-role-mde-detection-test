@@ -1,0 +1,50 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    __verify_out: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}"
+    __verify_outcomes: "{{ lookup('ansible.builtin.file', __verify_out ~ '/outcomes-' ~ inventory_hostname ~ '.json') | from_json }}"
+  tasks:
+    - name: Look for the stand-in script's record
+      ansible.builtin.stat:
+        path: /var/tmp/mde-detection-test-ran
+      register: __verify_marker
+
+    - name: Look for a working directory left behind
+      ansible.builtin.find:
+        paths: [/tmp, /var/tmp]
+        patterns: "mde-detection-test.*"
+        file_type: directory
+      register: __verify_left
+
+    - name: Check each case stopped or skipped for the right reason
+      ansible.builtin.assert:
+        that:
+          - __verify_outcomes | length == 7
+          - __verify_outcomes.not_onboarded_required.stopped
+          - "'is not onboarded' in __verify_outcomes.not_onboarded_required.message"
+          - not __verify_outcomes.not_onboarded_skipped.stopped
+          - not __verify_outcomes.not_onboarded_skipped.ran
+          - __verify_outcomes.unlicensed.stopped
+          - "'licensed \"false\"' in __verify_outcomes.unlicensed.message"
+          - "'ATTENTION' not in __verify_outcomes.unlicensed.message"
+          - __verify_outcomes.other_organisation.stopped
+          - "'different organisation' in __verify_outcomes.other_organisation.message"
+          - __verify_outcomes.wrong_checksum.stopped
+          - "'checksum' in (__verify_outcomes.wrong_checksum.message | lower)"
+          - __verify_outcomes.no_agent_required.stopped
+          - "'did not answer' in __verify_outcomes.no_agent_required.message"
+          - not __verify_outcomes.no_agent_skipped.stopped
+          - not __verify_outcomes.no_agent_skipped.ran
+        fail_msg: "{{ (__verify_outcomes) | to_json }}"
+        quiet: true
+
+    - name: Check the script never ran and nothing was left behind
+      ansible.builtin.assert:
+        that:
+          - not __verify_marker.stat.exists
+          - __verify_left.matched == 0
+        fail_msg: "{{ ({'marker': __verify_marker.stat.exists, 'left': __verify_left.files | map(attribute='path') | list}) | to_json }}"
+        quiet: true
