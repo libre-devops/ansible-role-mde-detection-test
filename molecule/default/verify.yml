@@ -29,5 +29,7 @@
           - "'user=root' in (__verify_marker.content | b64decode)"
           - "'shell=bash' in (__verify_marker.content | b64decode)"
           - __verify_left.matched == 0
-        fail_msg: "{{ ({'result': __verify_result, 'marker': __verify_marker.content | b64decode, 'left': __verify_left.files | map(attribute='path') | list}) | to_json }}"
+        fail_msg: >-
+          {{ ({'result': __verify_result, 'marker': __verify_marker.content | b64decode,
+               'left': __verify_left.files | map(attribute='path') | list}) | to_json }}
         quiet: true
