@@ -1,0 +1,150 @@
+---
+# Run Microsoft's MDE Client Analyzer on Windows and Linux devices and bring each result zip back
+# to this computer. The analyzer checks a device's Defender for Endpoint sensor, its connections to
+# Microsoft and its configuration. It runs before or after onboarding.
+#
+#   ansible-playbook -i inventory.ini examples/client-analyzer.yml -e mde_client_analyzer_dest=/secure/results
+#
+# A result holds device names, addresses and, on an onboarded device, your tenant's organisation
+# id. Keep the results out of version control.
+#
+# Windows: Microsoft's package is downloaded to the device and started with -r, the unattended mode
+# its own RemoteMDEClientAnalyzer.cmd uses. In that mode the analyzer records its licence terms as
+# accepted by the administrator who started it, in that account's registry
+# (HKCU:\Software\Microsoft\CESDiagnosticTools), and the record stays on the device. It also runs
+# Sysinternals PsExec, which attack surface reduction rules can block.
+#
+# Linux: the support tool that ships with the agent (version 101.25082.0000 or later) is run as
+# root with -d. Linux hosts need ansible_become=true.
+- name: Collect a Microsoft Defender for Endpoint Client Analyzer result
+  hosts: all
+  vars:
+    # Where the results are kept on this computer.
+    mde_client_analyzer_dest: "{{ playbook_dir }}/client-analyzer"
+    mde_client_analyzer_windows_url: https://aka.ms/mdatpanalyzer
+    # A folder of its own on the device. It is removed afterwards.
+    mde_client_analyzer_windows_dir: C:\Windows\Temp\mde-client-analyzer
+    mde_client_analyzer_linux_tool: /opt/microsoft/mdatp/tools/client_analyzer/binary/MDESupportTool
+    # How long one analyzer run may take, in seconds.
+    mde_client_analyzer_timeout: 1800
+  tasks:
+    - name: Collect on Windows
+      when: (ansible_facts['os_family'] | default('')) == 'Windows'
+      block:
+        - name: Make the analyzer's folder
+          ansible.windows.win_file:
+            path: "{{ mde_client_analyzer_windows_dir }}"
+            state: directory
+
+        - name: Download Microsoft's analyzer
+          ansible.windows.win_get_url:
+            url: "{{ mde_client_analyzer_windows_url }}"
+            dest: "{{ mde_client_analyzer_windows_dir }}\\MDEClientAnalyzer.zip"
+
+        - name: Unpack it
+          ansible.windows.win_powershell:
+            parameters:
+              Path: "{{ mde_client_analyzer_windows_dir }}"
+            script: |
+              param([string] $Path)
+              $ErrorActionPreference = 'Stop'
+              Expand-Archive -LiteralPath (Join-Path $Path 'MDEClientAnalyzer.zip') -DestinationPath $Path -Force
+
+        - name: Run the analyzer
+          ansible.windows.win_command:
+            cmd: cmd.exe /c MDEClientAnalyzer.cmd -r
+            chdir: "{{ mde_client_analyzer_windows_dir }}"
+          async: "{{ mde_client_analyzer_timeout | int }}"
+          poll: 15
+          register: mde_client_analyzer_run
+          changed_when: true
+
+        - name: Find the result
+          ansible.windows.win_stat:
+            path: "{{ mde_client_analyzer_windows_dir }}\\MDEClientAnalyzerResult.zip"
+          register: mde_client_analyzer_result
+
+        - name: Stop when the analyzer wrote no result
+          ansible.builtin.assert:
+            that:
+              - mde_client_analyzer_result.stat.exists
+            fail_msg: >-
+              The analyzer finished without writing MDEClientAnalyzerResult.zip. The end of its
+              output: {{ (mde_client_analyzer_run.stdout_lines | default([]))[-8:] | join(' | ') }}
+            quiet: true
+
+        - name: Bring the result back
+          ansible.builtin.fetch:
+            src: "{{ mde_client_analyzer_windows_dir }}\\MDEClientAnalyzerResult.zip"
+            dest: "{{ mde_client_analyzer_dest }}/{{ inventory_hostname }}-MDEClientAnalyzerResult.zip"
+            flat: true
+      always:
+        - name: Remove the analyzer from the device
+          ansible.windows.win_file:
+            path: "{{ mde_client_analyzer_windows_dir }}"
+            state: absent
+
+    - name: Collect on Linux
+      when: (ansible_facts['system'] | default('')) == 'Linux'
+      become: true
+      block:
+        - name: Look for the support tool that ships with the agent
+          ansible.builtin.stat:
+            path: "{{ mde_client_analyzer_linux_tool }}"
+          register: mde_client_analyzer_tool
+
+        - name: Stop when the support tool is not there
+          ansible.builtin.assert:
+            that:
+              - mde_client_analyzer_tool.stat.exists
+            fail_msg: >-
+              {{ mde_client_analyzer_linux_tool }} was not found. It ships with the agent from version
+              101.25082.0000. Install or update the agent first.
+            quiet: true
+
+        - name: Make a directory for the result
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: mde-client-analyzer.
+          register: mde_client_analyzer_dir
+
+        - name: Run the support tool
+          ansible.builtin.command:
+            argv:
+              - "{{ mde_client_analyzer_linux_tool }}"
+              - -d
+              - --bypass-disclaimer
+              - --outdir
+              - "{{ mde_client_analyzer_dir.path }}"
+          register: mde_client_analyzer_run
+          changed_when: true
+          timeout: "{{ mde_client_analyzer_timeout | int }}"
+
+        # The tool writes its zip one directory below the one it is given.
+        - name: Find the result
+          ansible.builtin.find:
+            paths: "{{ mde_client_analyzer_dir.path }}"
+            patterns: "*_output.zip"
+            recurse: true
+          register: mde_client_analyzer_found
+
+        - name: Stop when the support tool wrote no result
+          ansible.builtin.assert:
+            that:
+              - mde_client_analyzer_found.files | length == 1
+            fail_msg: >-
+              The support tool finished without writing one result zip (a file ending _output.zip)
+              under {{ mde_client_analyzer_dir.path }}. Found: {{ mde_client_analyzer_found.files | map(attribute='path') | list }}
+            quiet: true
+
+        - name: Bring the result back
+          ansible.builtin.fetch:
+            src: "{{ mde_client_analyzer_found.files[0].path }}"
+            dest: "{{ mde_client_analyzer_dest }}/{{ inventory_hostname }}-{{ mde_client_analyzer_found.files[0].path | basename }}"
+            flat: true
+      always:
+        - name: Remove the result from the device
+          ansible.builtin.file:
+            path: "{{ mde_client_analyzer_dir.path }}"
+            state: absent
+          when: mde_client_analyzer_dir.path is defined

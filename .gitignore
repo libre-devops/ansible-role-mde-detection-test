@@ -18,3 +18,7 @@ inventory.ini
 .vault_pass*
 WindowsDefenderATP*
 mdatp_onboard.json
+
+# Client analyzer results hold device and tenant identifiers.
+client-analyzer/
+*ClientAnalyzerResult.zip

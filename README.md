@@ -36,6 +36,7 @@ The role runs nothing on a device that is not onboarded, or that reports to a di
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [Onboarding a Windows device first](#onboarding-a-windows-device-first)
+- [Collecting a Client Analyzer result](#collecting-a-client-analyzer-result)
 - [Role variables](#role-variables)
 - [The result](#the-result)
 - [What the test does on a device](#what-the-test-does-on-a-device)
@@ -103,6 +104,23 @@ just onboard-windows inventory.ini /secure/WindowsDefenderATPOnboardingScript.cm
 The onboarding script holds a secret of your tenant. Keep it out of version control. The playbook copies it to the device, runs it and removes it.
 
 On Linux, [libre_devops.mde_linux](https://github.com/libre-devops/ansible-role-mde-linux) installs and onboards the agent.
+
+## Collecting a Client Analyzer result
+
+[`examples/client-analyzer.yml`](./examples/client-analyzer.yml) runs Microsoft's [MDE Client Analyzer](https://learn.microsoft.com/en-us/defender-endpoint/overview-client-analyzer) on each device and brings the result zip back to the control node. The analyzer checks the device's sensor, its connections to Microsoft and its configuration, and it runs before or after onboarding.
+
+```bash
+just client-analyzer inventory.ini /secure/results
+```
+
+| Platform | What runs | Result |
+|---|---|---|
+| Windows | Microsoft's package, downloaded to the device and started with `MDEClientAnalyzer.cmd -r` | `<host>-MDEClientAnalyzerResult.zip` |
+| Linux | The support tool that ships with the agent from version 101.25082.0000, as root: `MDESupportTool -d` | `<host>-<date and time>_output.zip` |
+
+`-r` is the analyzer's unattended mode, the one Microsoft's own `RemoteMDEClientAnalyzer.cmd` uses. In that mode the analyzer records its licence terms as accepted by the administrator who started it, in that account's registry (`HKCU:\Software\Microsoft\CESDiagnosticTools`). The playbook leaves that record on the device and removes everything else. The analyzer also runs Sysinternals PsExec, which an attack surface reduction rule can block.
+
+A result holds device names, addresses and, on an onboarded device, your tenant's organisation id. Keep the results out of version control.
 
 ## Role variables
 
@@ -200,6 +218,7 @@ You need [uv](https://docs.astral.sh/uv/), [just](https://github.com/casey/just)
 | `just converge <scenario> <platform>` | Runs a scenario and leaves the container, pass or fail. `just login` opens a shell in it. |
 | `just live <inventory> [args]` | Runs [`examples/playbook.yml`](./examples/playbook.yml) against real devices. |
 | `just onboard-windows <inventory> <script> [args]` | Runs [`examples/onboard-windows.yml`](./examples/onboard-windows.yml) with your tenant's onboarding script. |
+| `just client-analyzer <inventory> <folder> [args]` | Runs [`examples/client-analyzer.yml`](./examples/client-analyzer.yml) and keeps each result zip in the folder. |
 
 ## Releasing
 
@@ -213,6 +232,8 @@ You need [uv](https://docs.astral.sh/uv/), [just](https://github.com/casey/just)
 - [EDR detection test](https://learn.microsoft.com/en-us/defender-endpoint/edr-detection)
 - [Onboard Windows devices using Group Policy](https://learn.microsoft.com/en-us/defender-endpoint/configure-endpoints-gp)
 - [Deploy Defender for Endpoint on Linux manually](https://learn.microsoft.com/en-us/defender-endpoint/linux-install-manually)
+- [Run the client analyzer on Windows](https://learn.microsoft.com/en-us/defender-endpoint/run-analyzer-windows)
+- [Run the client analyzer on Linux](https://learn.microsoft.com/en-us/defender-endpoint/run-analyzer-linux)
 
 ## Licence
 

@@ -70,6 +70,10 @@ live inventory *args: deps
 onboard-windows inventory script *args: deps
     uv run ansible-playbook -i '{{ inventory }}' examples/onboard-windows.yml -e 'mde_onboarding_script={{ script }}' {{ args }}
 
+# Run Microsoft's client analyzer on real devices and keep each result zip in a folder: just client-analyzer inventory.ini /secure/results
+client-analyzer inventory dest *args: deps
+    uv run ansible-playbook -i '{{ inventory }}' examples/client-analyzer.yml -e 'mde_client_analyzer_dest={{ dest }}' {{ args }}
+
 # Scan the full git history for secrets (needs gitleaks on PATH).
 secrets:
     gitleaks git --redact --verbose .
