@@ -1,8 +1,8 @@
 ---
 # Onboard Windows devices with your tenant's onboarding script, then check they report as
 # onboarded. Download the "Group Policy" package from the Microsoft Defender portal (Settings,
-# Endpoints, Onboarding) and unzip it: the script is WindowsDefenderATPOnboardingScript.cmd. Unlike
-# the local script, it does not wait for a key press.
+# Endpoints, Onboarding, with "Windows 10 and 11" chosen in step 1) and unzip it: the script is
+# WindowsDefenderATPOnboardingScript.cmd. Unlike the local script, it does not wait for a key press.
 #
 # The script holds your tenant's onboarding secret. Keep it out of version control.
 #

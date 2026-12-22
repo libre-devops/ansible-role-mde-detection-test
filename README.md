@@ -94,8 +94,9 @@ Set `mde_detection_test_expected_org_id` to your tenant's organisation id (Micro
 [`examples/onboard-windows.yml`](./examples/onboard-windows.yml) onboards Windows devices with your tenant's onboarding script and waits until each one reports as onboarded.
 
 1. In the Microsoft Defender portal, open Settings, Endpoints, Onboarding.
-2. Choose the deployment method "Group Policy" and download the package. Its script, `WindowsDefenderATPOnboardingScript.cmd`, runs without a prompt. The script from the "Local Script" package waits for a key press.
-3. Run the playbook:
+2. Under "Step 1: Select an operating system", choose "Windows 10 and 11". The entry "Windows" opens the Defender deployment tool, which offers no Group Policy package.
+3. For "Deployment method", choose "Group Policy" and download the package. Its script, `WindowsDefenderATPOnboardingScript.cmd`, runs without a prompt. The script from the "Local Script" package waits for a key press.
+4. Unzip the package and run the playbook:
 
 ```bash
 just onboard-windows inventory.ini /secure/WindowsDefenderATPOnboardingScript.cmd
@@ -193,6 +194,20 @@ A newly onboarded device takes several minutes to appear in the device inventory
 
 Alert tuning rules in the Defender portal can resolve or hide a test alert before it becomes an incident. If the alert appears and no incident follows, look under Settings, Microsoft Defender XDR, Alert tuning.
 
+### What a run over WinRM raised
+
+On 22 December 2026 the role was run over WinRM against a Windows 11 device (24H2), 74 seconds after `examples/onboard-windows.yml` had onboarded it. Defender raised one incident 79 seconds after the test command ran. It held five alerts:
+
+| Alert | Severity |
+|---|---|
+| [Test Alert] Suspicious Powershell commandline | Informational |
+| Suspicious remote PowerShell execution | Medium |
+| Suspicious WMI activity initiated remotely | Medium |
+| Suspicious process executed PowerShell command | Medium |
+| Suspicious remote activity | High |
+
+The first is Microsoft's test alert. The other four are Defender's detections of how the test was run: PowerShell over WinRM, and a process started through WMI from a remote session. Expect them when the role runs over WinRM, and expect the incident to take the highest severity among them, here High.
+
 ## Testing
 
 Molecule runs the Linux path in containers. A container cannot be onboarded to Defender for Endpoint, so `mdatp` and Microsoft's package are replaced with stand-ins: one that answers as an onboarded or a not-onboarded device, and one that only records that it ran.
@@ -204,9 +219,9 @@ Molecule runs the Linux path in containers. A container cannot be onboarded to D
 
 The Windows path has no container test. Its checks, and its refusal of a device that is not onboarded, have been run against a Windows 11 device over WinRM and over SSH.
 
-The client analyzer example has been run against a Windows 11 device over WinRM and an AlmaLinux 9 device over SSH, neither of them onboarded. Each run brought back a result zip and left the analyzer's folder removed.
+The client analyzer example has been run against a Windows 11 device over WinRM, before and after it was onboarded, and against an AlmaLinux 9 device over SSH that was not onboarded. Each run brought back a result zip and left the analyzer's folder removed.
 
-The alert itself has not yet been confirmed in a tenant, on either platform.
+On Windows the alert has been confirmed in a tenant: see [What a run over WinRM raised](#what-a-run-over-winrm-raised). `examples/onboard-windows.yml` onboarded the same device first, with a Group Policy package, in 39 seconds. On Linux the alert has not yet been confirmed in a tenant.
 
 ## Developing
 

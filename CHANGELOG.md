@@ -4,6 +4,10 @@ Notable changes to this role. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+### Changed
+
+- Documentation only. The onboarding steps name the portal's "Windows 10 and 11" entry, which is where the Group Policy package is now. "What to expect" lists the five alerts a run over WinRM raised in a tenant, and "Testing" records that the Windows alert and the onboarding playbook are confirmed.
+
 ## 0.2.0 - 2026-12-22
 
 ### Added
