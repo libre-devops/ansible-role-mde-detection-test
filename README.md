@@ -204,6 +204,8 @@ Molecule runs the Linux path in containers. A container cannot be onboarded to D
 
 The Windows path has no container test. Its checks, and its refusal of a device that is not onboarded, have been run against a Windows 11 device over WinRM and over SSH.
 
+The client analyzer example has been run against a Windows 11 device over WinRM and an AlmaLinux 9 device over SSH, neither of them onboarded. Each run brought back a result zip and left the analyzer's folder removed.
+
 The alert itself has not yet been confirmed in a tenant, on either platform.
 
 ## Developing

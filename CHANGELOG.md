@@ -4,9 +4,13 @@ Notable changes to this role. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-22
+
 ### Added
 
 - `examples/client-analyzer.yml` and `just client-analyzer`, which run Microsoft's MDE Client Analyzer on Windows and Linux devices and bring each result zip back to the control node.
+
+The role itself is unchanged from 0.1.0.
 
 ## 0.1.0 - 2026-12-22
 

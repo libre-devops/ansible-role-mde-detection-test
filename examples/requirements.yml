@@ -5,7 +5,7 @@ roles:
   - name: libre_devops.mde_detection_test
     src: https://github.com/libre-devops/ansible-role-mde-detection-test.git
     scm: git
-    version: 0.1.0
+    version: 0.2.0
 
 # For Windows devices.
 collections:
